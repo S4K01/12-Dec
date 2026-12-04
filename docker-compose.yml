@@ -1,0 +1,54 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dec12_stage_v2_app
+    restart: unless-stopped
+    ports:
+      - "8083:80"
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+    volumes:
+      - ./:/var/www/html
+      - stage_v2_uploads_vol:/var/www/html/public/assets/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - dec12_stage_v2_net
+
+  db:
+    image: mysql:8.0
+    container_name: dec12_stage_v2_db
+    restart: unless-stopped
+    ports:
+      - "3310:3306"
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-dec12_stage_v2}
+      MYSQL_USER: ${DB_USER:-dec12_v2_user}
+      MYSQL_PASSWORD: ${DB_PASS:-dec12_v2_local_pass}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:-dec12_v2_local_root}
+      TZ: Africa/Cairo
+    volumes:
+      - stage_v2_db_vol:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASS:-dec12_v2_local_root}"]
+      interval: 4s
+      timeout: 4s
+      retries: 25
+    networks:
+      - dec12_stage_v2_net
+
+volumes:
+  stage_v2_db_vol:
+  stage_v2_uploads_vol:
+
+networks:
+  dec12_stage_v2_net:
+    driver: bridge
